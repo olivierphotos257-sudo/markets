@@ -20,10 +20,10 @@ nav a{flex:none;text-decoration:none;font-size:13px;font-weight:600;padding:7px 
 main{max-width:1100px;margin:0 auto}
 .card{scroll-snap-align:start;padding:10px 14px 18px}
 .hint{margin:0 0 6px;font-size:12px;color:var(--muted)}
-.head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .head h2{margin:0;font-size:22px;line-height:1.15;font-weight:700;letter-spacing:-.01em}
-.head p{margin:2px 0 0;font-size:13px;color:var(--muted)}
-.head a{flex:none;font-size:13px;color:var(--muted);text-decoration:none;padding:4px 0}
+.sub{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:2px}
+.sub p{margin:0;font-size:13px;color:var(--muted)}
+.sub a{flex:none;font-size:13px;color:var(--muted);text-decoration:none}
 .ranges{display:flex;justify-content:space-between;gap:2px;margin:10px 0 8px;max-width:520px}
 .ranges button{flex:0 1 auto;border:0;background:none;font-size:13px;font-weight:600;color:var(--muted);padding:7px 8px;border-radius:999px;min-height:34px}
 .ranges button[aria-pressed=true]{background:var(--accent);color:#fff}
@@ -37,19 +37,23 @@ main{max-width:1100px;margin:0 auto}
 .exploring .shield{display:none}
 .exploring .done{display:block}
 .exploring .chart{border-color:var(--accent)}
+.open{display:block;margin-top:12px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;text-decoration:none;font-weight:600;color:var(--accent)}
+.open small{display:block;margin-top:3px;font-size:12px;font-weight:400;color:var(--muted)}
 footer{max-width:1100px;margin:0 auto;padding:8px 14px 40px;font-size:12px;color:var(--muted)}
 </style>
 </head>
 <body>
 <nav id="nav" aria-label="Jump to a chart"></nav>
 <main id="cards"></main>
-<footer>Charts and data by <a href="https://www.tradingview.com/" rel="noopener nofollow" target="_blank">TradingView</a>. The S&amp;P 500 chart uses FOREX.com's index feed. Euronext ETFs may be delayed by 15 minutes; crypto is live.</footer>
+<footer>Charts and data by <a href="https://www.tradingview.com/" rel="noopener nofollow" target="_blank">TradingView</a>. The S&amp;P 500 uses FOREX.com's index feed, and the US 1-year yield is the US Treasury's daily figure (via FRED). Exchange prices can be delayed by up to 15 minutes; crypto is live.</footer>
 
 <script>
 {
   // The charts, top to bottom. "symbol" is TradingView's EXCHANGE:TICKER code: to add one, find it on
   // tradingview.com (the code is in the page address, e.g. tradingview.com/symbols/NASDAQ-AAPL/ -> NASDAQ:AAPL).
-  // Some exchanges are not allowed in free widgets; the chart then says the symbol isn't available.
+  // Some data isn't allowed in embedded charts (the chart then says so): for those, use "link" instead of
+  // "symbol" to show a button that opens the chart on TradingView. Optional: daily: true for data that only
+  // has one value per day (hides 1D and 5D); change: "price-only" to show the change without a percentage.
   const LIST = [
     { short: "S&P 500", name: "S&P 500", sub: "US large caps · USD", symbol: "FOREXCOM:SPXUSD" },
     { short: "ACWI", name: "MSCI ACWI", sub: "iShares MSCI ACWI ETF · USD", symbol: "NASDAQ:ACWI" },
@@ -59,12 +63,34 @@ footer{max-width:1100px;margin:0 auto;padding:8px 14px 40px;font-size:12px;color
     { short: "Bitcoin", name: "Bitcoin", sub: "BTC · USD", symbol: "BITSTAMP:BTCUSD" },
     { short: "Ethereum", name: "Ethereum", sub: "ETH · USD", symbol: "BITSTAMP:ETHUSD" },
     { short: "Solana", name: "Solana", sub: "SOL · USD", symbol: "COINBASE:SOLUSD" },
+    { short: "US 1Y", name: "US 1-year yield", sub: "US Treasury · daily (FRED) · %", symbol: "FRED:DGS1", daily: true, change: "price-only" },
+    { short: "DE 1Y", name: "Germany 1-year yield", sub: "German government bonds · %", link: "TVC:DE01Y" },
+    { short: "AU 1Y", name: "Australia 1-year yield", sub: "Australian government bonds · %", link: "TVC:AU01Y" },
+    { short: "FR 1Y", name: "France 1-year yield", sub: "French government bonds · %", link: "TVC:FR01Y" },
+    { short: "Gold", name: "Gold", sub: "Spot · USD per ounce", symbol: "OANDA:XAUUSD" },
+    { short: "Commodities", name: "Diversified commodities", sub: "iShares ETF (EXXY) · EUR", symbol: "XETR:EXXY" },
+    { short: "China", name: "MSCI China", sub: "Amundi PEA ETF (PASI) · EUR", symbol: "EURONEXT:PASI" },
+    { short: "Bank of China", name: "Bank of China", sub: "A shares (601988) · CNY", symbol: "SSE:601988" },
+    { short: "CN Nuclear", name: "China National Nuclear Power", sub: "A shares (601985) · CNY", symbol: "SSE:601985" },
+    { short: "EU property", name: "Europe real estate", sub: "Amundi PEA ETF (PMEH) · EUR", symbol: "EURONEXT:PMEH" },
+    { short: "Vivmark", name: "Vivmark Residential", sub: "VMRK · USD", symbol: "NYSE:VMRK" },
+    { short: "Health care", name: "World health care", sub: "Amundi ETF (HLTW) · EUR", symbol: "EURONEXT:HLTW" },
+    { short: "Staples", name: "World consumer staples", sub: "Amundi ETF (COSW) · EUR", symbol: "EURONEXT:COSW" },
+    { short: "Anthropic", name: "Anthropic", sub: "ANT · USD · listed Nov 2026", symbol: "NASDAQ:ANT" },
+    { short: "Google", name: "Alphabet (Google)", sub: "GOOG · USD", symbol: "NASDAQ:GOOG" },
+    { short: "NVIDIA", name: "NVIDIA", sub: "NVDA · USD", symbol: "NASDAQ:NVDA" },
+    { short: "TSMC", name: "TSMC", sub: "Taiwan Semiconductor (TSM) · USD", symbol: "NYSE:TSM" },
+    { short: "USD", name: "US dollar in euros", sub: "Euros per 1 USD", symbol: "FX_IDC:USDEUR" },
+    { short: "CNY", name: "Chinese yuan in euros", sub: "Euros per 1 CNY", symbol: "FX_IDC:CNYEUR" },
+    { short: "AUD", name: "Australian dollar in euros", sub: "Euros per 1 AUD", symbol: "FX_IDC:AUDEUR" },
+    { short: "CHF", name: "Swiss franc in euros", sub: "Euros per 1 CHF", symbol: "FX_IDC:CHFEUR" },
   ];
-  // Period buttons, as on Google's charts: label, TradingView period, bar size
-  // (5 = 5 minutes, 30 = 30 minutes, 1D = daily, 1W = weekly, 1M = monthly; 1-minute bars don't load in widgets).
+  // Period buttons, as on Google's charts: label, TradingView period, bar size, bar size for daily-only data
+  // (5 = 5 minutes, 30 = 30 minutes, 1D = daily, 1W = weekly, 1M = monthly; null hides the button for daily-only data;
+  // 1-minute bars don't load in embedded charts).
   const RANGES = [
-    ["1D", "1D", "5"], ["5D", "5D", "5"], ["1M", "1M", "30"], ["6M", "6M", "1D"],
-    ["YTD", "YTD", "1D"], ["1Y", "12M", "1D"], ["5Y", "60M", "1W"], ["Max", "ALL", "1M"],
+    ["1D", "1D", "5", null], ["5D", "5D", "5", null], ["1M", "1M", "30", "1D"], ["6M", "6M", "1D", "1D"],
+    ["YTD", "YTD", "1D", "1D"], ["1Y", "12M", "1D", "1D"], ["5Y", "60M", "1W", "1W"], ["Max", "ALL", "1M", "1M"],
   ];
   const DEFAULT_RANGE = "6M";
   const SRC = "https://s3.tradingview.com/external-embedding/embed-widget-symbol-overview.js";
@@ -73,16 +99,20 @@ footer{max-width:1100px;margin:0 auto;padding:8px 14px 40px;font-size:12px;color
   let dark = darkQuery.matches;
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const idOf = s => s.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase();
+  const tvUrl = s => `https://www.tradingview.com/symbols/${s.replace(":", "-")}/`;
+  const rangesFor = x => RANGES.filter(r => !x.daily || r[3]);
 
-  document.getElementById("nav").innerHTML = LIST.map(x => `<a href="#${idOf(x.symbol)}">${esc(x.short)}</a>`).join("");
-  document.getElementById("cards").innerHTML = LIST.map((x, i) => `
+  document.getElementById("nav").innerHTML = LIST.map(x => `<a href="#${idOf(x.symbol || x.link)}">${esc(x.short)}</a>`).join("");
+  document.getElementById("cards").innerHTML = LIST.map((x, i) => x.link ? `
+    <section class="card" id="${idOf(x.link)}">
+      <div class="head"><h2>${esc(x.name)}</h2><div class="sub"><p>${esc(x.sub)}</p></div></div>
+      <a class="open" href="${esc(tvUrl(x.link))}" target="_blank" rel="noopener">Open this chart on TradingView ↗<small>TradingView doesn't allow this data in embedded charts.</small></a>
+    </section>` : `
     <section class="card" id="${idOf(x.symbol)}" data-i="${i}">
       ${i === 0 ? '<p class="hint">Swipe to scroll · tap a chart to explore it</p>' : ""}
-      <div class="head">
-        <div><h2>${esc(x.name)}</h2><p>${esc(x.sub)}</p></div>
-        <a href="https://www.tradingview.com/symbols/${esc(x.symbol.replace(":", "-"))}/" target="_blank" rel="noopener">TradingView ↗</a>
-      </div>
-      <div class="ranges" role="group" aria-label="Period">${RANGES.map(([label, r]) =>
+      <div class="head"><h2>${esc(x.name)}</h2><div class="sub"><p>${esc(x.sub)}</p>
+        <a href="${esc(tvUrl(x.symbol))}" target="_blank" rel="noopener">TradingView ↗</a></div></div>
+      <div class="ranges" role="group" aria-label="Period">${rangesFor(x).map(([label, r]) =>
         `<button type="button" data-range="${r}" aria-pressed="${r === DEFAULT_RANGE}">${label}</button>`).join("")}</div>
       <div class="chart">
         <div class="loading">Loading chart…</div>
@@ -95,7 +125,7 @@ footer{max-width:1100px;margin:0 auto;padding:8px 14px 40px;font-size:12px;color
   function config(x, range) {
     return {
       symbols: [[x.name, `${x.symbol}|${range}`]],
-      dateRanges: RANGES.map(([, r, bars]) => `${r.toLowerCase()}|${bars}`),
+      dateRanges: rangesFor(x).map(([, r, bars, dailyBars]) => `${r.toLowerCase()}|${x.daily ? dailyBars : bars}`),
       chartOnly: false, hideDateRanges: true, hideMarketStatus: false, hideSymbolLogo: false,
       autosize: true, width: "100%", height: "100%", locale: "en",
       // A solid background matching the page: phones put a white backing behind see-through frames in dark mode.
@@ -103,7 +133,7 @@ footer{max-width:1100px;margin:0 auto;padding:8px 14px 40px;font-size:12px;color
       chartType: "area", lineWidth: 2, lineType: 0, showVolume: false, showMA: false,
       scalePosition: "right", scaleMode: "Normal", noTimeScale: false,
       fontFamily: "-apple-system, BlinkMacSystemFont, Trebuchet MS, Roboto, Ubuntu, sans-serif",
-      fontSize: "12", headerFontSize: "medium", valuesTracking: "1", changeMode: "price-and-percent",
+      fontSize: "12", headerFontSize: "medium", valuesTracking: "1", changeMode: x.change || "price-and-percent",
     };
   }
 
@@ -111,10 +141,11 @@ footer{max-width:1100px;margin:0 auto;padding:8px 14px 40px;font-size:12px;color
   function mount(card, range) {
     const chart = card.querySelector(".chart");
     const box = card.querySelector(".tradingview-widget-container");
+    if (card._watch) card._watch.disconnect();
     chart.classList.remove("loaded");
     box.innerHTML = '<div class="tradingview-widget-container__widget"></div>';
     // Hide "Loading chart…" once TradingView's frame has loaded.
-    const watch = new MutationObserver(() => {
+    const watch = card._watch = new MutationObserver(() => {
       const frame = box.querySelector("iframe");
       if (!frame) return;
       watch.disconnect();
@@ -128,31 +159,40 @@ footer{max-width:1100px;margin:0 auto;padding:8px 14px 40px;font-size:12px;color
     s.textContent = JSON.stringify(config(LIST[card.dataset.i], range));
     box.appendChild(s);
     card.dataset.range = range;
+    card.dataset.live = "1";
   }
 
-  const cards = [...document.querySelectorAll(".card")];
+  // Remove a chart that is far off-screen, so only a few are running at once (it comes back, same period, on return).
+  function unmount(card) {
+    if (card._watch) card._watch.disconnect();
+    card.querySelector(".tradingview-widget-container").innerHTML = "";
+    card.querySelector(".chart").classList.remove("loaded");
+    card.classList.remove("exploring");
+    delete card.dataset.live;
+  }
 
-  // Charts load as they come near the screen, so the page opens quickly.
-  const loader = new IntersectionObserver(entries => {
-    for (const e of entries) {
-      if (e.isIntersecting && !e.target.dataset.range) {
-        mount(e.target, DEFAULT_RANGE);
-        loader.unobserve(e.target);
-      }
-    }
-  }, { rootMargin: "120% 0px" });
+  const cards = [...document.querySelectorAll(".card[data-i]")];
 
+  // Charts load when they come within a screen of view...
+  const near = new IntersectionObserver(entries => {
+    for (const e of entries) if (e.isIntersecting && !e.target.dataset.live) mount(e.target, e.target.dataset.range || DEFAULT_RANGE);
+  }, { rootMargin: "100% 0px" });
+  // ...and unload when they are more than three screens away, which keeps the page light with many charts.
+  const far = new IntersectionObserver(entries => {
+    for (const e of entries) if (!e.isIntersecting && e.target.dataset.live) unmount(e.target);
+  }, { rootMargin: "300% 0px" });
   // Leaving explore mode when a chart scrolls away keeps one-finger scrolling working everywhere.
   const leaver = new IntersectionObserver(entries => {
     for (const e of entries) if (!e.isIntersecting) e.target.classList.remove("exploring");
   });
 
   for (const card of cards) {
-    loader.observe(card);
+    near.observe(card);
+    far.observe(card);
     leaver.observe(card);
     card.querySelector(".ranges").addEventListener("click", ev => {
       const b = ev.target.closest("button[data-range]");
-      if (!b || b.dataset.range === card.dataset.range) return;
+      if (!b || (b.dataset.range === card.dataset.range && card.dataset.live)) return;
       for (const x of card.querySelectorAll(".ranges button")) x.setAttribute("aria-pressed", String(x === b));
       mount(card, b.dataset.range);
     });
@@ -166,7 +206,7 @@ footer{max-width:1100px;margin:0 auto;padding:8px 14px 40px;font-size:12px;color
   // If the phone switches between light and dark mode while the page is open, redraw the charts to match.
   const onTheme = e => {
     dark = e.matches;
-    for (const card of cards) if (card.dataset.range) mount(card, card.dataset.range);
+    for (const card of cards) if (card.dataset.live) mount(card, card.dataset.range);
   };
   if (darkQuery.addEventListener) darkQuery.addEventListener("change", onTheme);
   else if (darkQuery.addListener) darkQuery.addListener(onTheme);
