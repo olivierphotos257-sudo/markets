@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
+<title>Markets</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--ink:#111827;--muted:#6b7280;--line:#e5e7eb;--chip:#f3f4f6;--accent:#2962ff;--nav:rgba(255,255,255,.88)}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--ink:#e5e7eb;--muted:#9ca3af;--line:#262a33;--chip:#1b1f27;--accent:#5b8cff;--nav:rgba(15,17,21,.88)}}
+*{box-sizing:border-box;min-width:0}
+html{scroll-snap-type:y proximity;scroll-padding-top:52px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+a{color:inherit}
+button{font:inherit;color:inherit;cursor:pointer}
+nav{position:sticky;top:0;z-index:10;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 12px;background:var(--nav);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+nav::-webkit-scrollbar{display:none}
+nav a{flex:none;text-decoration:none;font-size:13px;font-weight:600;padding:7px 12px;border-radius:999px;background:var(--chip)}
+main{max-width:1100px;margin:0 auto}
+.card{scroll-snap-align:start;padding:10px 14px 18px}
+.hint{margin:0 0 6px;font-size:12px;color:var(--muted)}
+.head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.head h2{margin:0;font-size:22px;line-height:1.15;font-weight:700;letter-spacing:-.01em}
+.head p{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.head a{flex:none;font-size:13px;color:var(--muted);text-decoration:none;padding:4px 0}
+.ranges{display:flex;justify-content:space-between;gap:2px;margin:10px 0 8px;max-width:520px}
+.ranges button{flex:0 1 auto;border:0;background:none;font-size:13px;font-weight:600;color:var(--muted);padding:7px 8px;border-radius:999px;min-height:34px}
+.ranges button[aria-pressed=true]{background:var(--accent);color:#fff}
+.chart{position:relative;height:calc(100vh - 210px);height:calc(100svh - 210px);min-height:340px;max-height:680px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--bg)}
+.loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px}
+.loaded .loading{display:none}
+.tradingview-widget-container{position:relative;z-index:1}
+.tradingview-widget-container,.tradingview-widget-container__widget{height:100%;width:100%}
+.shield{position:absolute;inset:0;z-index:2;background:transparent;-webkit-tap-highlight-color:transparent}
+.done{display:none;position:absolute;top:8px;right:8px;z-index:3;border:0;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:700;background:var(--accent);color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.exploring .shield{display:none}
+.exploring .done{display:block}
+.exploring .chart{border-color:var(--accent)}
+footer{max-width:1100px;margin:0 auto;padding:8px 14px 40px;font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<nav id="nav" aria-label="Jump to a chart"></nav>
+<main id="cards"></main>
+<footer>Charts and data by <a href="https://www.tradingview.com/" rel="noopener nofollow" target="_blank">TradingView</a>. The S&amp;P 500 chart uses FOREX.com's index feed. Euronext ETFs may be delayed by 15 minutes; crypto is live.</footer>
+
+<script>
+{
+  // The charts, top to bottom. "symbol" is TradingView's EXCHANGE:TICKER code: to add one, find it on
+  // tradingview.com (the code is in the page address, e.g. tradingview.com/symbols/NASDAQ-AAPL/ -> NASDAQ:AAPL).
+  // Some exchanges are not allowed in free widgets; the chart then says the symbol isn't available.
+  const LIST = [
+    { short: "S&P 500", name: "S&P 500", sub: "US large caps · USD", symbol: "FOREXCOM:SPXUSD" },
+    { short: "ACWI", name: "MSCI ACWI", sub: "iShares MSCI ACWI ETF · USD", symbol: "NASDAQ:ACWI" },
+    { short: "Europe 600", name: "STOXX Europe 600", sub: "BNP Paribas Easy ETF (ETZ) · EUR", symbol: "EURONEXT:ETZ" },
+    { short: "Emerging", name: "MSCI Emerging", sub: "Amundi PEA ETF (PAEEM) · EUR", symbol: "EURONEXT:PAEEM" },
+    { short: "Japan", name: "TOPIX Japan", sub: "Amundi PEA ETF (PTPXE) · EUR", symbol: "EURONEXT:PTPXE" },
+    { short: "Bitcoin", name: "Bitcoin", sub: "BTC · USD", symbol: "BITSTAMP:BTCUSD" },
+    { short: "Ethereum", name: "Ethereum", sub: "ETH · USD", symbol: "BITSTAMP:ETHUSD" },
+    { short: "Solana", name: "Solana", sub: "SOL · USD", symbol: "COINBASE:SOLUSD" },
+  ];
+  // Period buttons, as on Google's charts: label, TradingView period, bar size
+  // (5 = 5 minutes, 30 = 30 minutes, 1D = daily, 1W = weekly, 1M = monthly; 1-minute bars don't load in widgets).
+  const RANGES = [
+    ["1D", "1D", "5"], ["5D", "5D", "5"], ["1M", "1M", "30"], ["6M", "6M", "1D"],
+    ["YTD", "YTD", "1D"], ["1Y", "12M", "1D"], ["5Y", "60M", "1W"], ["Max", "ALL", "1M"],
+  ];
+  const DEFAULT_RANGE = "6M";
+  const SRC = "https://s3.tradingview.com/external-embedding/embed-widget-symbol-overview.js";
+
+  const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+  let dark = darkQuery.matches;
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const idOf = s => s.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase();
+
+  document.getElementById("nav").innerHTML = LIST.map(x => `<a href="#${idOf(x.symbol)}">${esc(x.short)}</a>`).join("");
+  document.getElementById("cards").innerHTML = LIST.map((x, i) => `
+    <section class="card" id="${idOf(x.symbol)}" data-i="${i}">
+      ${i === 0 ? '<p class="hint">Swipe to scroll · tap a chart to explore it</p>' : ""}
+      <div class="head">
+        <div><h2>${esc(x.name)}</h2><p>${esc(x.sub)}</p></div>
+        <a href="https://www.tradingview.com/symbols/${esc(x.symbol.replace(":", "-"))}/" target="_blank" rel="noopener">TradingView ↗</a>
+      </div>
+      <div class="ranges" role="group" aria-label="Period">${RANGES.map(([label, r]) =>
+        `<button type="button" data-range="${r}" aria-pressed="${r === DEFAULT_RANGE}">${label}</button>`).join("")}</div>
+      <div class="chart">
+        <div class="loading">Loading chart…</div>
+        <div class="tradingview-widget-container"></div>
+        <div class="shield" role="button" aria-label="Explore this chart"></div>
+        <button type="button" class="done">Done</button>
+      </div>
+    </section>`).join("");
+
+  function config(x, range) {
+    return {
+      symbols: [[x.name, `${x.symbol}|${range}`]],
+      dateRanges: RANGES.map(([, r, bars]) => `${r.toLowerCase()}|${bars}`),
+      chartOnly: false, hideDateRanges: true, hideMarketStatus: false, hideSymbolLogo: false,
+      autosize: true, width: "100%", height: "100%", locale: "en",
+      // A solid background matching the page: phones put a white backing behind see-through frames in dark mode.
+      colorTheme: dark ? "dark" : "light", isTransparent: false, backgroundColor: dark ? "#0f1115" : "#ffffff",
+      chartType: "area", lineWidth: 2, lineType: 0, showVolume: false, showMA: false,
+      scalePosition: "right", scaleMode: "Normal", noTimeScale: false,
+      fontFamily: "-apple-system, BlinkMacSystemFont, Trebuchet MS, Roboto, Ubuntu, sans-serif",
+      fontSize: "12", headerFontSize: "medium", valuesTracking: "1", changeMode: "price-and-percent",
+    };
+  }
+
+  // (Re)build a card's chart for a period. The TradingView script reads the JSON inside its own tag.
+  function mount(card, range) {
+    const chart = card.querySelector(".chart");
+    const box = card.querySelector(".tradingview-widget-container");
+    chart.classList.remove("loaded");
+    box.innerHTML = '<div class="tradingview-widget-container__widget"></div>';
+    // Hide "Loading chart…" once TradingView's frame has loaded.
+    const watch = new MutationObserver(() => {
+      const frame = box.querySelector("iframe");
+      if (!frame) return;
+      watch.disconnect();
+      frame.addEventListener("load", () => setTimeout(() => chart.classList.add("loaded"), 500), { once: true });
+    });
+    watch.observe(box, { childList: true, subtree: true });
+    const s = document.createElement("script");
+    s.type = "text/javascript";
+    s.src = SRC;
+    s.async = true;
+    s.textContent = JSON.stringify(config(LIST[card.dataset.i], range));
+    box.appendChild(s);
+    card.dataset.range = range;
+  }
+
+  const cards = [...document.querySelectorAll(".card")];
+
+  // Charts load as they come near the screen, so the page opens quickly.
+  const loader = new IntersectionObserver(entries => {
+    for (const e of entries) {
+      if (e.isIntersecting && !e.target.dataset.range) {
+        mount(e.target, DEFAULT_RANGE);
+        loader.unobserve(e.target);
+      }
+    }
+  }, { rootMargin: "120% 0px" });
+
+  // Leaving explore mode when a chart scrolls away keeps one-finger scrolling working everywhere.
+  const leaver = new IntersectionObserver(entries => {
+    for (const e of entries) if (!e.isIntersecting) e.target.classList.remove("exploring");
+  });
+
+  for (const card of cards) {
+    loader.observe(card);
+    leaver.observe(card);
+    card.querySelector(".ranges").addEventListener("click", ev => {
+      const b = ev.target.closest("button[data-range]");
+      if (!b || b.dataset.range === card.dataset.range) return;
+      for (const x of card.querySelectorAll(".ranges button")) x.setAttribute("aria-pressed", String(x === b));
+      mount(card, b.dataset.range);
+    });
+    card.querySelector(".shield").addEventListener("click", () => {
+      for (const c of cards) if (c !== card) c.classList.remove("exploring");
+      card.classList.add("exploring");
+    });
+    card.querySelector(".done").addEventListener("click", () => card.classList.remove("exploring"));
+  }
+
+  // If the phone switches between light and dark mode while the page is open, redraw the charts to match.
+  const onTheme = e => {
+    dark = e.matches;
+    for (const card of cards) if (card.dataset.range) mount(card, card.dataset.range);
+  };
+  if (darkQuery.addEventListener) darkQuery.addEventListener("change", onTheme);
+  else if (darkQuery.addListener) darkQuery.addListener(onTheme);
+}
+</script>
+</body>
+</html>
