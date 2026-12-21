@@ -28,10 +28,20 @@ main{max-width:1100px;margin:0 auto}
 .ranges button{flex:0 1 auto;border:0;background:none;font-size:13px;font-weight:600;color:var(--muted);padding:7px 8px;border-radius:999px;min-height:34px}
 .ranges button[aria-pressed=true]{background:var(--accent);color:#fff}
 .chart{position:relative;height:calc(100vh - 210px);height:calc(100svh - 210px);min-height:340px;max-height:680px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--bg)}
-.loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px}
+.loading{position:absolute;inset:0;display:grid;place-items:center;padding:20px;text-align:center;color:var(--muted);font-size:13px}
 .loaded .loading{display:none}
 .tradingview-widget-container{position:relative;z-index:1}
 .tradingview-widget-container,.tradingview-widget-container__widget{height:100%;width:100%}
+.own{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;background:var(--bg);visibility:hidden}
+.loaded .own{visibility:visible}
+.own-head{padding:12px 14px 4px;line-height:1.25}
+.own-v{font-size:28px;font-weight:700;letter-spacing:-.02em}
+.own-v small{margin-left:8px;font-size:12px;font-weight:400;letter-spacing:0;color:var(--muted)}
+.own-c{margin-top:2px;font-size:15px;font-weight:600}
+.own-c.up{color:#089981}
+.own-c.down{color:#f23645}
+.own-c small{margin-left:4px;font-size:12px;font-weight:400;color:var(--muted)}
+.own-plot{position:relative;flex:1;min-height:0}
 .shield{position:absolute;inset:0;z-index:2;background:transparent;-webkit-tap-highlight-color:transparent}
 .done{display:none;position:absolute;top:8px;right:8px;z-index:3;border:0;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:700;background:var(--accent);color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.2)}
 .exploring .shield{display:none}
@@ -45,7 +55,7 @@ footer{max-width:1100px;margin:0 auto;padding:8px 14px 40px;font-size:12px;color
 <body>
 <nav id="nav" aria-label="Jump to a chart"></nav>
 <main id="cards"></main>
-<footer>Charts and data by <a href="https://www.tradingview.com/" rel="noopener nofollow" target="_blank">TradingView</a>. The S&amp;P 500 uses FOREX.com's index feed, and the US 1-year yield is the US Treasury's daily figure (via FRED). Exchange prices can be delayed by up to 15 minutes; crypto is live.</footer>
+<footer>Charts by <a href="https://www.tradingview.com/" rel="noopener nofollow" target="_blank">TradingView</a>. The S&amp;P 500 uses FOREX.com's index feed and the US 1-year yield is the US Treasury's daily figure (via FRED). The German, Australian and French 1-year yields are official figures from the Bundesbank, the Reserve Bank of Australia (published weekly) and the Banque de France, collected by a daily job. Exchange prices can be delayed by up to 15 minutes; crypto is live.</footer>
 
 <script>
 {
@@ -54,6 +64,8 @@ footer{max-width:1100px;margin:0 auto;padding:8px 14px 40px;font-size:12px;color
   // Some data isn't allowed in embedded charts (the chart then says so): for those, use "link" instead of
   // "symbol" to show a button that opens the chart on TradingView. Optional: daily: true for data that only
   // has one value per day (hides 1D and 5D); change: "price-only" to show the change without a percentage.
+  // "data" cards (the German, Australian and French yields) are drawn here from yields.json, which the
+  // "Update yields" job on GitHub refreshes every day.
   const LIST = [
     { short: "S&P 500", name: "S&P 500", sub: "US large caps · USD", symbol: "FOREXCOM:SPXUSD" },
     { short: "ACWI", name: "MSCI ACWI", sub: "iShares MSCI ACWI ETF · USD", symbol: "NASDAQ:ACWI" },
@@ -64,9 +76,9 @@ footer{max-width:1100px;margin:0 auto;padding:8px 14px 40px;font-size:12px;color
     { short: "Ethereum", name: "Ethereum", sub: "ETH · USD", symbol: "BITSTAMP:ETHUSD" },
     { short: "Solana", name: "Solana", sub: "SOL · USD", symbol: "COINBASE:SOLUSD" },
     { short: "US 1Y", name: "US 1-year yield", sub: "US Treasury · daily (FRED) · %", symbol: "FRED:DGS1", daily: true, change: "price-only" },
-    { short: "DE 1Y", name: "Germany 1-year yield", sub: "German government bonds · %", link: "TVC:DE01Y" },
-    { short: "AU 1Y", name: "Australia 1-year yield", sub: "Australian government bonds · %", link: "TVC:AU01Y" },
-    { short: "FR 1Y", name: "France 1-year yield", sub: "French government bonds · %", link: "TVC:FR01Y" },
+    { short: "DE 1Y", name: "Germany 1-year yield", sub: "Bundesbank · daily · %", data: "DE", link: "TVC:DE01Y" },
+    { short: "AU 1Y", name: "Australia 1-year yield", sub: "Reserve Bank of Australia · weekly · %", data: "AU", link: "TVC:AU01Y" },
+    { short: "FR 1Y", name: "France 1-year yield", sub: "Banque de France · daily · %", data: "FR", link: "TVC:FR01Y" },
     { short: "Gold", name: "Gold", sub: "Spot · USD per ounce", symbol: "OANDA:XAUUSD" },
     { short: "Commodities", name: "Diversified commodities", sub: "iShares ETF (EXXY) · EUR", symbol: "XETR:EXXY" },
     { short: "China", name: "MSCI China", sub: "Amundi PEA ETF (PASI) · EUR", symbol: "EURONEXT:PASI" },
@@ -94,34 +106,42 @@ footer{max-width:1100px;margin:0 auto;padding:8px 14px 40px;font-size:12px;color
   ];
   const DEFAULT_RANGE = "6M";
   const SRC = "https://s3.tradingview.com/external-embedding/embed-widget-symbol-overview.js";
+  const CHART_LIB = "https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js";
+  const UP = "#089981", DOWN = "#f23645";
+  const PERIOD = { "1M": "past month", "6M": "past 6 months", "YTD": "year to date", "12M": "past year", "60M": "past 5 years" };
 
   const darkQuery = matchMedia("(prefers-color-scheme: dark)");
   let dark = darkQuery.matches;
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const idOf = s => s.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase();
   const tvUrl = s => `https://www.tradingview.com/symbols/${s.replace(":", "-")}/`;
-  const rangesFor = x => RANGES.filter(r => !x.daily || r[3]);
+  const kindOf = x => x.symbol ? "tv" : x.data ? "data" : "link";
+  const cardId = x => idOf(x.symbol || (x.data ? "data-" + x.data : x.link));
+  const rangesFor = x => RANGES.filter(r => !(x.daily || x.data) || r[3]);
 
-  document.getElementById("nav").innerHTML = LIST.map(x => `<a href="#${idOf(x.symbol || x.link)}">${esc(x.short)}</a>`).join("");
-  document.getElementById("cards").innerHTML = LIST.map((x, i) => x.link ? `
-    <section class="card" id="${idOf(x.link)}">
+  document.getElementById("nav").innerHTML = LIST.map(x => `<a href="#${cardId(x)}">${esc(x.short)}</a>`).join("");
+  document.getElementById("cards").innerHTML = LIST.map((x, i) => kindOf(x) === "link" ? `
+    <section class="card" id="${cardId(x)}">
       <div class="head"><h2>${esc(x.name)}</h2><div class="sub"><p>${esc(x.sub)}</p></div></div>
       <a class="open" href="${esc(tvUrl(x.link))}" target="_blank" rel="noopener">Open this chart on TradingView ↗<small>TradingView doesn't allow this data in embedded charts.</small></a>
     </section>` : `
-    <section class="card" id="${idOf(x.symbol)}" data-i="${i}">
+    <section class="card" id="${cardId(x)}" data-i="${i}" data-kind="${kindOf(x)}">
       ${i === 0 ? '<p class="hint">Swipe to scroll · tap a chart to explore it</p>' : ""}
       <div class="head"><h2>${esc(x.name)}</h2><div class="sub"><p>${esc(x.sub)}</p>
-        <a href="${esc(tvUrl(x.symbol))}" target="_blank" rel="noopener">TradingView ↗</a></div></div>
+        <a href="${esc(tvUrl(x.symbol || x.link))}" target="_blank" rel="noopener">TradingView ↗</a></div></div>
       <div class="ranges" role="group" aria-label="Period">${rangesFor(x).map(([label, r]) =>
         `<button type="button" data-range="${r}" aria-pressed="${r === DEFAULT_RANGE}">${label}</button>`).join("")}</div>
       <div class="chart">
         <div class="loading">Loading chart…</div>
-        <div class="tradingview-widget-container"></div>
+        ${kindOf(x) === "data"
+          ? '<div class="own"><div class="own-head"><div class="own-v"></div><div class="own-c"></div></div><div class="own-plot"></div></div>'
+          : '<div class="tradingview-widget-container"></div>'}
         <div class="shield" role="button" aria-label="Explore this chart"></div>
         <button type="button" class="done">Done</button>
       </div>
     </section>`).join("");
 
+  // ---------------------------------------------------------------- TradingView charts
   function config(x, range) {
     return {
       symbols: [[x.name, `${x.symbol}|${range}`]],
@@ -137,8 +157,8 @@ footer{max-width:1100px;margin:0 auto;padding:8px 14px 40px;font-size:12px;color
     };
   }
 
-  // (Re)build a card's chart for a period. The TradingView script reads the JSON inside its own tag.
-  function mount(card, range) {
+  // The TradingView script reads the JSON inside its own tag.
+  function mountWidget(card, range) {
     const chart = card.querySelector(".chart");
     const box = card.querySelector(".tradingview-widget-container");
     if (card._watch) card._watch.disconnect();
@@ -158,14 +178,141 @@ footer{max-width:1100px;margin:0 auto;padding:8px 14px 40px;font-size:12px;color
     s.async = true;
     s.textContent = JSON.stringify(config(LIST[card.dataset.i], range));
     box.appendChild(s);
+  }
+
+  // ---------------------------------------------------------------- Charts drawn here (official yields)
+  let libLoading = null, dataLoading = null;
+  function loadLib() {
+    return libLoading || (libLoading = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = CHART_LIB;
+      s.async = true;
+      s.onload = () => window.LightweightCharts ? resolve(window.LightweightCharts) : reject(new Error("no chart library"));
+      s.onerror = () => { libLoading = null; reject(new Error("chart library didn't load")); };
+      document.head.appendChild(s);
+    }));
+  }
+  // yields.json lives next to this page; on GitHub Pages it's read straight from the repository so it's always the latest.
+  function dataUrls() {
+    const urls = [];
+    const m = location.hostname.match(/^([^.]+)\.github\.io$/i);
+    if (m) {
+      const first = location.pathname.split("/").filter(Boolean)[0];
+      const repo = first && !/\.html?$/i.test(first) ? first : `${m[1]}.github.io`;
+      urls.push(`https://raw.githubusercontent.com/${m[1]}/${repo}/main/yields.json`);
+    }
+    urls.push("yields.json");
+    return urls;
+  }
+  function loadData() {
+    return dataLoading || (dataLoading = (async () => {
+      for (const url of dataUrls()) {
+        try {
+          const r = await fetch(url, { cache: "no-cache" });
+          if (r.ok) return await r.json();
+        } catch (e) { /* try the next address */ }
+      }
+      return null;
+    })().then(d => { if (!d) dataLoading = null; return d; }));
+  }
+
+  const hexA = (hex, a) => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
+  const isoOf = t => typeof t === "string" ? t : typeof t === "number" ? new Date(t * 1000).toISOString().slice(0, 10)
+    : `${t.year}-${String(t.month).padStart(2, "0")}-${String(t.day).padStart(2, "0")}`;
+  const fmtDay = iso => new Date(iso + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  function rangeStart(range, lastIso) {
+    if (range === "YTD") return lastIso.slice(0, 4) + "-01-01";
+    const months = { "1M": 1, "6M": 6, "12M": 12, "60M": 60 }[range];
+    if (!months) return null;
+    const d = new Date(lastIso + "T12:00:00Z");
+    d.setUTCMonth(d.getUTCMonth() - months);
+    return d.toISOString().slice(0, 10);
+  }
+
+  async function mountData(card, range) {
+    const x = LIST[card.dataset.i];
+    const token = card._token = (card._token || 0) + 1;
+    const say = text => { if (card._token === token) card.querySelector(".loading").textContent = text; };
+    say("Loading chart…");
+    let lib, all;
+    try {
+      [lib, all] = await Promise.all([loadLib(), loadData()]);
+    } catch (e) {
+      say("Couldn't load the chart. Check your connection and reload the page.");
+      return;
+    }
+    if (card._token !== token || !card.dataset.live) return;
+    const s = all && all.series && all.series[x.data];
+    if (!s || !s.data || s.data.length < 2) {
+      const err = all && all.errors && all.errors[x.data];
+      say(!all ? "No data yet: run the “Update yields” job on GitHub once."
+        : err ? "No data yet: " + err : "No data yet.");
+      return;
+    }
+    draw(card, lib, s, range);
+  }
+
+  function draw(card, lib, s, range) {
+    const all = s.data;
+    const from = rangeStart(range, all[all.length - 1][0]);
+    let i0 = from ? all.findIndex(p => p[0] >= from) : 0;
+    if (i0 < 0) i0 = all.length - 1;
+    if (i0 > 0) i0 -= 1; // the period starts from the last value before it, like the other charts
+    const pts = all.slice(i0);
+    const base = pts[0][1], last = pts[pts.length - 1];
+    const col = last[1] - base >= 0 ? UP : DOWN;
+    if (!card._chart) {
+      card._chart = lib.createChart(card.querySelector(".own-plot"), {
+        autoSize: true,
+        layout: { background: { type: "solid", color: dark ? "#0f1115" : "#ffffff" }, textColor: dark ? "#9ca3af" : "#6b7280",
+          fontSize: 12, fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" },
+        grid: { vertLines: { visible: false }, horzLines: { color: dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.06)" } },
+        rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.1, bottom: 0.06 } },
+        timeScale: { borderVisible: false, fixLeftEdge: true, fixRightEdge: true },
+        crosshair: { horzLine: { visible: false, labelVisible: false } },
+        handleScroll: false, handleScale: false,
+        localization: { priceFormatter: p => p.toFixed(2) + "%" },
+      });
+      card._series = card._chart.addAreaSeries({ lineWidth: 2, priceLineVisible: false });
+      card._chart.subscribeCrosshairMove(p => {
+        const v = p && p.time !== undefined && p.seriesData && p.seriesData.get(card._series);
+        head(card, v && v.value !== undefined ? [isoOf(p.time), v.value] : null);
+      });
+    }
+    card._series.applyOptions({ lineColor: col, topColor: hexA(col, 0.28), bottomColor: hexA(col, 0), crosshairMarkerBackgroundColor: col });
+    card._series.setData(pts.map(p => ({ time: p[0], value: p[1] })));
+    card._chart.timeScale().fitContent();
+    card._view = { base, last, label: PERIOD[range] || "since " + all[0][0].slice(0, 4) };
+    head(card, null);
+    card.querySelector(".chart").classList.add("loaded");
+  }
+
+  // Latest value and change over the period, like the header of the TradingView charts (or the point under your finger).
+  function head(card, point) {
+    const v = card._view;
+    if (!v) return;
+    const [iso, val] = point || v.last;
+    const change = val - v.base;
+    card.querySelector(".own-v").innerHTML = `${val.toFixed(2)}%<small>${point ? "" : "as of "}${fmtDay(iso)}</small>`;
+    const c = card.querySelector(".own-c");
+    c.className = "own-c " + (change >= 0 ? "up" : "down");
+    c.innerHTML = `${change >= 0 ? "+" : "−"}${Math.abs(change).toFixed(2)} pts<small>${v.label}</small>`;
+  }
+
+  // ---------------------------------------------------------------- Shared: load, unload, buttons
+  function mount(card, range) {
     card.dataset.range = range;
     card.dataset.live = "1";
+    if (card.dataset.kind === "data") mountData(card, range);
+    else mountWidget(card, range);
   }
 
   // Remove a chart that is far off-screen, so only a few are running at once (it comes back, same period, on return).
   function unmount(card) {
     if (card._watch) card._watch.disconnect();
-    card.querySelector(".tradingview-widget-container").innerHTML = "";
+    if (card._chart) { card._chart.remove(); card._chart = card._series = card._view = null; }
+    const box = card.querySelector(".tradingview-widget-container");
+    if (box) box.innerHTML = "";
     card.querySelector(".chart").classList.remove("loaded");
     card.classList.remove("exploring");
     delete card.dataset.live;
@@ -206,7 +353,7 @@ footer{max-width:1100px;margin:0 auto;padding:8px 14px 40px;font-size:12px;color
   // If the phone switches between light and dark mode while the page is open, redraw the charts to match.
   const onTheme = e => {
     dark = e.matches;
-    for (const card of cards) if (card.dataset.live) mount(card, card.dataset.range);
+    for (const card of cards) if (card.dataset.live) { const r = card.dataset.range; unmount(card); mount(card, r); }
   };
   if (darkQuery.addEventListener) darkQuery.addEventListener("change", onTheme);
   else if (darkQuery.addListener) darkQuery.addListener(onTheme);
