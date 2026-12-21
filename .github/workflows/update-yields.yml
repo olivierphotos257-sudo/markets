@@ -1,0 +1,39 @@
+# Refreshes yields.json (German, French and Australian 1-year yields) twice a day.
+# To run it now: Actions tab > "Update yields" > "Run workflow".
+name: Update yields
+
+on:
+  schedule:
+    - cron: "23 6 * * *"   # 06:23 UTC: Australia's weekly update (Fridays) is out
+    - cron: "41 17 * * *"  # 17:41 UTC: Bundesbank and Banque de France figures for the day are out
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-yields
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Fetch the latest yields
+        env:
+          BDF_API_KEY: ${{ secrets.BDF_API_KEY }}
+        run: python3 fetch_yields.py
+
+      - name: Save them if anything changed
+        run: |
+          if [ -z "$(git status --porcelain -- yields.json)" ]; then
+            echo "No new data."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add yields.json
+          git commit -m "Update yields"
+          git push
